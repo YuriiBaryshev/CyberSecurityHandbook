@@ -2,6 +2,8 @@
 
 [Repository manipulation](#repository-manipulation)
 
+[Removing sensitive data from history](#removing-sensitive-data-from-history)
+
 ### Repository manipulation
 
 ##### Create repository
@@ -206,3 +208,58 @@ There are a few steps that could reduce the steps needed to resolve merge confli
 * After editing the file, we can use the git add a command to stage the new merged content
 * The final step is to create a new commit with the help of the git commit command
 * Git will create a new merge commit to finalize the merge
+
+### Removing sensitive data from history
+
+Deleting a file with `git rm` and committing does **not** remove it from the repository: the secret stays in every older commit and in every clone or fork made before the change. Because each commit hash depends on its content and on its parent's hash, removing data means rewriting history, so every rewritten commit gets a new hash.
+
+##### Step 0: treat the secret as compromised
+Revoke or rotate the leaked password, API key, token or private key **before** cleaning the history. Anyone who cloned or forked the repository may already have a copy, and rewriting history does not reach those copies.
+
+##### Finding where the secret appears
+```
+git log --all --full-history -- config/secrets.env  # all commits that touched the file, on every branch
+git log -p -S 'AKIA' --all                          # commits whose diff adds or removes the string "AKIA"
+git grep -n 'password' $(git rev-list --all)        # search the string in every commit snapshot
+```
+
+##### Rewriting history with git filter-repo (recommended)
+`git filter-repo` is the tool recommended by the Git project instead of the deprecated `git filter-branch`. It is not bundled with Git: install it with `pip install git-filter-repo`. It works on a fresh clone (it refuses otherwise unless `--force` is given) and removes the `origin` remote to protect you from an accidental push, so add the remote back afterwards.
+```
+git clone https://github.com/<user>/<repo>.git && cd <repo>  # always start from a fresh clone
+git filter-repo --invert-paths --path config/secrets.env     # remove the file from every commit
+git filter-repo --replace-text expressions.txt               # replace secret strings in every file of every commit
+```
+Each line of `expressions.txt` describes one replacement; the matched text becomes `***REMOVED***` unless another value is given after `==>`:
+```
+my_old_password
+AKIAIOSFODNN7EXAMPLE==>AWS_KEY_REMOVED
+regex:ghp_[A-Za-z0-9]{36}==>GITHUB_TOKEN_REMOVED
+```
+
+##### Alternative: BFG Repo-Cleaner
+BFG is a faster Java tool for the two most common cases. It does not change the latest commit, so remove the secret from HEAD with a normal commit first.
+```
+java -jar bfg.jar --delete-files id_rsa repo.git        # delete every file named id_rsa from history
+java -jar bfg.jar --replace-text passwords.txt repo.git # replace strings listed in passwords.txt
+git reflog expire --expire=now --all && git gc --prune=now --aggressive  # physically drop the old objects
+```
+
+##### Publishing the cleaned history
+```
+git remote add origin https://github.com/<user>/<repo>.git  # needed after git filter-repo
+git push origin --force --all   # overwrite every branch on the server
+git push origin --force --tags  # overwrite every tag
+```
+After a force push:
+* every collaborator must re-clone (or hard-reset) the repository; merging an old clone back brings the secret back;
+* on GitHub, old commits can still be reachable through forks and pull request refs, and cached views may keep them; ask GitHub Support to remove cached views and references;
+* signed commits and tags lose their signatures, because the rewritten objects have new hashes.
+
+##### Preventing new leaks
+```
+echo ".env" >> .gitignore      # never track local secret files
+git rm --cached .env           # stop tracking a file that is already tracked, keep the local copy
+gitleaks detect -v             # scan the repository history for secrets (gitleaks v8)
+```
+A pre-commit hook running a secret scanner (gitleaks, git-secrets, detect-secrets) blocks commits that contain keys before they reach the history.
