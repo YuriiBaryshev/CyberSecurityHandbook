@@ -206,3 +206,28 @@ There are a few steps that could reduce the steps needed to resolve merge confli
 * After editing the file, we can use the git add a command to stage the new merged content
 * The final step is to create a new commit with the help of the git commit command
 * Git will create a new merge commit to finalize the merge
+
+##### Verify a Git bundle by restoring it
+
+Before relying on an offline backup, check that you can restore the
+intended commit without borrowing objects from the source repository.
+From a repository with at least one commit, use a fresh bundle path
+and an unused destination directory in Git Bash or a POSIX shell.
+
+```sh
+git rev-parse HEAD &&
+git bundle create ../snapshot.bundle HEAD --branches --tags &&
+git bundle verify ../snapshot.bundle &&
+git clone ../snapshot.bundle ../restore-check &&
+git -C ../restore-check fsck --full &&
+git -C ../restore-check rev-parse HEAD
+```
+
+Compare the first and last commit IDs. For a later recovery, keep the
+expected ID in a separate trusted record. A successful `git bundle verify`
+checks prerequisites against the current repository. An incremental
+bundle can pass there but still need an earlier backup to restore into
+an empty directory. The fresh clone tests that distinction.
+
+This example saves committed history reachable from HEAD, local branches
+and tags. It does not back up uncommitted edits or untracked files.
