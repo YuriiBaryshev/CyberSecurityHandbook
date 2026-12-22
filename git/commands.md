@@ -206,3 +206,13 @@ There are a few steps that could reduce the steps needed to resolve merge confli
 * After editing the file, we can use the git add a command to stage the new merged content
 * The final step is to create a new commit with the help of the git commit command
 * Git will create a new merge commit to finalize the merge
+
+##### Searching for secrets in the history
+A password or a key that was deleted from a file still remains in the previous commits. The following commands help to find it
+```
+git log --all --oneline -S "password"       # commits of all branches where the number of occurrences of the string has changed (added or removed)
+git log --all -p -G "api[_-]?key"           # commits where the added or removed lines match the regular expression, with their changes
+git log --all --oneline -- .env             # commits that changed the specified file, even if the file is already deleted
+git check-ignore -v .env                    # show which .gitignore rule excludes the file (prints nothing if the file is not ignored)
+```
+If a secret has been pushed to a remote repository, it should be considered compromised: revoke or replace it first. Rewriting the history does not remove the copies that already exist in clones and forks.
