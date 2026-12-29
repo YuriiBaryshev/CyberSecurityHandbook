@@ -206,3 +206,27 @@ There are a few steps that could reduce the steps needed to resolve merge confli
 * After editing the file, we can use the git add a command to stage the new merged content
 * The final step is to create a new commit with the help of the git commit command
 * Git will create a new merge commit to finalize the merge
+
+##### Integrity verification and investigation
+Find out who changed each line of a file and in which commit.
+```
+git blame README.md          # show the author and commit for every line
+git blame -L 1,10 README.md  # check only lines 1-10
+```
+
+Find the commit that introduced a problem using binary search.
+```
+git bisect start
+git bisect bad               # the current commit is broken
+git bisect good <commit>     # the last known good commit
+git bisect reset             # return to the original branch when finished
+```
+
+Verify the authenticity of commits and tags (requires a configured signing key).
+```
+git commit -S -m "Message"   # create a signed commit
+git verify-commit <commit>   # check the signature of a commit
+git log --show-signature     # show signatures in history
+git tag -s v1.0 -m "v1.0"    # create a signed tag
+git tag -v v1.0              # verify a signed tag
+```
